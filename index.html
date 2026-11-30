@@ -1,0 +1,1326 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Studio Foto Pro — PhotoRoom AI Engine & Kalibrasi Epson</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @media print {
+            body * { visibility: hidden; }
+            #print-area, #print-area * { visibility: visible; }
+            #print-area {
+                position: absolute;
+                left: 0;
+                top: 0;
+                width: 100%;
+                margin: 0;
+                padding: 5mm !important;
+                box-shadow: none !important;
+                background: white !important;
+                transform: scale(1) !important;
+            }
+            .no-print { display: none !important; }
+            .foto-item {
+                outline: none !important;
+                box-shadow: none !important;
+            }
+            * {
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
+            }
+        }
+
+        .paper-a4 { width: 210mm; min-height: 297mm; }
+        .paper-f4 { width: 215mm; min-height: 330mm; }
+
+        .foto-item {
+            box-sizing: border-box;
+            overflow: hidden;
+            position: relative;
+            background-color: #ffffff;
+            cursor: pointer;
+        }
+        .foto-item:hover {
+            outline: 2px solid #3b82f6;
+            z-index: 10;
+        }
+        .foto-selected {
+            outline: 3px solid #2563eb !important;
+            box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.25);
+            z-index: 20;
+        }
+        .foto-item img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            display: block;
+        }
+        .checkerboard-bg {
+            background-color: #0f172a;
+            background-image: linear-gradient(45deg, #1e293b 25%, transparent 25%), 
+                              linear-gradient(-45deg, #1e293b 25%, transparent 25%), 
+                              linear-gradient(45deg, transparent 75%, #1e293b 75%), 
+                              linear-gradient(-45deg, transparent 75%, #1e293b 75%);
+            background-size: 16px 16px;
+            background-position: 0 0, 0 8px, 8px -8px, -8px 0px;
+        }
+    </style>
+</head>
+<body class="bg-slate-900 text-slate-100 font-sans min-h-screen flex flex-col">
+
+    <!-- HEADER -->
+    <header class="bg-slate-900 border-b border-slate-800 px-3 py-2 no-print flex flex-wrap justify-between items-center gap-2 sticky top-0 z-40">
+        <div class="flex items-center gap-2">
+            <div class="w-7 h-7 rounded-lg bg-gradient-to-br from-violet-600 to-indigo-600 flex items-center justify-center text-sm font-bold text-white shadow">
+                ✨
+            </div>
+            <div>
+                <h1 class="text-xs font-bold tracking-wide text-white">STUDIO FOTO PRO — PHOTOROOM AI + EPSON</h1>
+                <p class="text-[10px] text-slate-400">Cutout Presisi Tinggi & Kalibrasi Cetak Epson</p>
+            </div>
+        </div>
+
+        <!-- SWITCH MODE UTAMA -->
+        <div class="flex bg-slate-800 p-0.5 rounded-lg border border-slate-700">
+            <button type="button" id="tab-mode-edit" onclick="switchWorkspaceMode('edit')" class="px-3 py-1 rounded-md text-xs font-semibold transition bg-violet-600 text-white shadow">
+                🎨 Kanvas Edit Layer
+            </button>
+            <button type="button" id="tab-mode-print" onclick="switchWorkspaceMode('print')" class="px-3 py-1 rounded-md text-xs font-semibold transition text-slate-300 hover:text-white">
+                🖨️ Tata Letak & Cetak Epson
+            </button>
+        </div>
+
+        <!-- ACTION BUTTONS -->
+        <div class="flex items-center gap-1.5">
+            <label class="bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 text-xs font-semibold px-3 py-1.5 rounded-lg cursor-pointer transition flex items-center gap-1">
+                📂 Buka Foto
+                <input type="file" id="input-foto" accept="image/*" class="hidden">
+            </label>
+            <button type="button" onclick="downloadHasilEdit('jpg')" class="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold px-3 py-1.5 rounded-lg shadow transition">
+                ⬇️ JPG
+            </button>
+            <button type="button" onclick="downloadHasilEdit('png')" class="bg-slate-700 hover:bg-slate-600 text-white text-xs font-semibold px-3 py-1.5 rounded-lg border border-slate-600 transition">
+                ⬇️ PNG
+            </button>
+            <button type="button" id="btn-top-print" onclick="cetakSekarang()" class="hidden bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold px-3.5 py-1.5 rounded-lg shadow transition">
+                🖨️ Print Sekarang
+            </button>
+        </div>
+    </header>
+
+    <!-- MAIN WORKSPACE -->
+    <div class="flex-1 flex flex-row items-stretch">
+        
+        <!-- SIDEBAR KIRI RAMPING (310px FIXED) -->
+        <aside class="w-[310px] bg-slate-900 border-r border-slate-800 p-3 space-y-3 no-print shrink-0">
+            
+            <!-- INDIKATOR LAYER AKTIF -->
+            <div class="bg-slate-800 p-2.5 rounded-xl border border-slate-700 space-y-2">
+                <div class="flex justify-between items-center">
+                    <span class="text-[10px] uppercase tracking-wider text-slate-400 font-bold">Layer Aktif (Klik di Kanvas):</span>
+                    <div class="flex gap-1">
+                        <button type="button" id="btn-undo" onclick="undoEdit()" disabled class="px-2 py-0.5 bg-slate-700 hover:bg-slate-600 disabled:opacity-30 rounded text-xs font-bold" title="Undo">↶</button>
+                        <button type="button" id="btn-redo" onclick="redoEdit()" disabled class="px-2 py-0.5 bg-slate-700 hover:bg-slate-600 disabled:opacity-30 rounded text-xs font-bold" title="Redo">↷</button>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-1 bg-slate-900 p-1 rounded-lg border border-slate-700">
+                    <button type="button" id="btn-layer-subject" onclick="pilihLayerAktif('subject')" class="py-1 px-2 rounded text-[11px] font-bold transition bg-blue-600 text-white shadow">
+                        👤 Subjek Foto
+                    </button>
+                    <button type="button" id="btn-layer-bg" onclick="pilihLayerAktif('background')" class="py-1 px-2 rounded text-[11px] font-bold transition text-slate-400 hover:text-white">
+                        🖼️ Background
+                    </button>
+                </div>
+            </div>
+
+            <!-- ================= PANEL LAYER 1: SUBJEK FOTO ================= -->
+            <div id="panel-edit-subject" class="space-y-3">
+                
+                <!-- 1. PhotoRoom-Grade AI Remove BG -->
+                <div class="bg-slate-800/60 p-3 rounded-xl border border-violet-500/30 space-y-2">
+                    <div class="flex justify-between items-center">
+                        <span class="text-[11px] font-bold uppercase tracking-wider text-violet-400">1. Remove BG Studio AI</span>
+                        <span class="text-[9px] bg-violet-950 text-violet-300 border border-violet-700/50 px-1.5 py-0.5 rounded">HD Matting</span>
+                    </div>
+                    
+                    <button type="button" onclick="hapusBackgroundPhotoRoomAI()" id="btn-ai-bg" class="w-full bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-white text-xs font-bold py-2.5 rounded-lg shadow transition">
+                        ✨ Hapus Background (Kualitas Studio)
+                    </button>
+
+                    <!-- Progress Bar Download/Proses AI -->
+                    <div id="ai-progress-box" class="hidden bg-slate-900 p-2 rounded-lg border border-violet-500/40 space-y-1">
+                        <div class="flex justify-between text-[10px] text-violet-300">
+                            <span id="ai-progress-label">Memuat model AI...</span>
+                            <span id="ai-progress-pct">0%</span>
+                        </div>
+                        <div class="w-full bg-slate-800 h-1.5 rounded-full overflow-hidden">
+                            <div id="ai-progress-bar" class="bg-violet-500 h-full transition-all duration-200" style="width: 10%"></div>
+                        </div>
+                    </div>
+
+                    <!-- Kontrol Penghalus Tepi -->
+                    <div id="ai-refine-panel" class="hidden bg-slate-900 p-2.5 rounded-lg border border-slate-700 space-y-2">
+                        <div>
+                            <div class="flex justify-between text-[10px] text-slate-300">
+                                <span>Kikis Tepi Halus (Anti-Halo):</span>
+                                <span id="val-ai-erode" class="text-violet-400 font-bold">0.5 px</span>
+                            </div>
+                            <input type="range" id="ai-edge-erode" min="0" max="3" step="0.5" value="0.5" oninput="terapkanRefinementMask(false)" onchange="terapkanRefinementMask(true)" class="w-full accent-violet-500">
+                        </div>
+                        <div>
+                            <div class="flex justify-between text-[10px] text-slate-300">
+                                <span>Kelembutan Pinggir (Feather):</span>
+                                <span id="val-ai-feather" class="text-violet-400 font-bold">0.5 px</span>
+                            </div>
+                            <input type="range" id="ai-edge-feather" min="0" max="3" step="0.5" value="0.5" oninput="terapkanRefinementMask(false)" onchange="terapkanRefinementMask(true)" class="w-full accent-violet-500">
+                        </div>
+                    </div>
+
+                    <!-- Kuas Manual -->
+                    <div class="grid grid-cols-2 gap-1.5 pt-1">
+                        <button type="button" onclick="toggleModeKuas('erase')" id="btn-manual-eraser" class="py-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-[11px] font-semibold rounded-lg transition">
+                            🖌️ Kuas Hapus
+                        </button>
+                        <button type="button" onclick="toggleModeKuas('restore')" id="btn-manual-restore" class="py-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-emerald-400 text-[11px] font-semibold rounded-lg transition">
+                            🩹 Kuas Pulihkan
+                        </button>
+                    </div>
+
+                    <div id="manual-eraser-panel" class="hidden bg-slate-900 p-2 rounded-lg border border-indigo-500 space-y-1.5">
+                        <div class="flex justify-between items-center">
+                            <span id="brush-mode-label" class="text-[10px] font-bold text-indigo-400">Mode Kuas Aktif</span>
+                            <button type="button" onclick="matikanModeKuas()" class="bg-emerald-600 text-white text-[10px] px-2 py-0.5 rounded font-semibold">✔️ Selesai</button>
+                        </div>
+                        <div class="flex items-center gap-2 text-[10px] text-slate-300">
+                            <span>Ukuran:</span>
+                            <input type="range" id="brush-size" min="3" max="50" value="14" class="w-full accent-indigo-500">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 2. Posisi & Zoom Subjek -->
+                <div class="bg-slate-800/60 p-3 rounded-xl border border-slate-800 space-y-2">
+                    <div class="flex justify-between items-center">
+                        <span class="text-[11px] font-bold uppercase tracking-wider text-blue-400">2. Posisi & Zoom Foto</span>
+                        <button type="button" onclick="resetTransformSubjek()" class="text-[10px] text-slate-400 hover:text-white underline">Reset</button>
+                    </div>
+                    <div>
+                        <div class="flex justify-between text-[10px] mb-0.5">
+                            <span>Zoom Subjek</span>
+                            <span id="val-subj-scale" class="font-bold text-blue-400">100%</span>
+                        </div>
+                        <input type="range" id="subj-scale" min="40" max="200" value="100" oninput="updateTransformSubjek()" class="w-full accent-blue-500">
+                    </div>
+                    <div class="grid grid-cols-3 gap-1 pt-0.5">
+                        <button type="button" onclick="putarSubjek(-90)" class="py-1 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded text-[11px]">↺ -90°</button>
+                        <button type="button" onclick="putarSubjek(90)" class="py-1 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded text-[11px]">↻ +90°</button>
+                        <button type="button" onclick="flipSubjek()" class="py-1 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded text-[11px]">⇄ Flip</button>
+                    </div>
+                </div>
+
+                <!-- 3. Retouch Wajah -->
+                <div class="bg-slate-800/60 p-3 rounded-xl border border-slate-800 space-y-1.5">
+                    <div class="flex justify-between items-center">
+                        <span class="text-[11px] font-bold uppercase tracking-wider text-blue-400">3. Cahaya & Warna Kulit</span>
+                        <button type="button" onclick="resetRetouchSubjek()" class="text-[10px] text-slate-400 hover:underline">Reset</button>
+                    </div>
+                    <div class="space-y-1 text-[10px] text-slate-300">
+                        <div>
+                            <div class="flex justify-between"><span>Kecerahan</span><span id="val-bright">106%</span></div>
+                            <input type="range" id="filter-bright" min="70" max="150" value="106" oninput="renderKanvasUtama()" class="w-full accent-blue-500">
+                        </div>
+                        <div>
+                            <div class="flex justify-between"><span>Kontras</span><span id="val-contrast">105%</span></div>
+                            <input type="range" id="filter-contrast" min="70" max="150" value="105" oninput="renderKanvasUtama()" class="w-full accent-blue-500">
+                        </div>
+                        <div>
+                            <div class="flex justify-between"><span>Saturasi</span><span id="val-saturate">104%</span></div>
+                            <input type="range" id="filter-saturate" min="50" max="150" value="104" oninput="renderKanvasUtama()" class="w-full accent-blue-500">
+                        </div>
+                        <div>
+                            <div class="flex justify-between"><span>Kehangatan Kulit</span><span id="val-warmth">2%</span></div>
+                            <input type="range" id="filter-warmth" min="0" max="35" value="2" oninput="renderKanvasUtama()" class="w-full accent-amber-500">
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ================= PANEL LAYER 2: BACKGROUND ================= -->
+            <div id="panel-edit-background" class="hidden space-y-3">
+                <div class="bg-slate-800/60 p-3 rounded-xl border border-amber-500/40 space-y-2.5">
+                    <span class="text-[11px] font-bold uppercase tracking-wider text-amber-400 block">1. Warna Background Pas Foto</span>
+                    <div class="grid grid-cols-5 gap-1.5">
+                        <button type="button" onclick="setBgSolid('transparent')" class="h-8 rounded checkerboard-bg border border-slate-500 text-[9px] font-bold text-white flex items-center justify-center">None</button>
+                        <button type="button" onclick="setBgSolid('#db1514')" class="h-8 rounded bg-[#db1514] border border-slate-500 hover:scale-105 transition" title="Merah"></button>
+                        <button type="button" onclick="setBgSolid('#0b4ea2')" class="h-8 rounded bg-[#0b4ea2] border border-slate-500 hover:scale-105 transition" title="Biru"></button>
+                        <button type="button" onclick="setBgSolid('#ffffff')" class="h-8 rounded bg-white border border-slate-500 hover:scale-105 transition" title="Putih"></button>
+                        <label class="h-8 rounded bg-gradient-to-tr from-pink-500 via-purple-500 to-cyan-500 border border-slate-500 cursor-pointer flex items-center justify-center text-xs font-bold">
+                            🎨
+                            <input type="color" id="bg-color-picker" value="#db1514" onchange="setBgSolid(this.value)" class="hidden">
+                        </label>
+                    </div>
+                </div>
+
+                <div class="bg-slate-800/60 p-3 rounded-xl border border-amber-500/40 space-y-2">
+                    <div class="flex justify-between items-center">
+                        <span class="text-[11px] font-bold uppercase tracking-wider text-amber-400">2. Gambar Background</span>
+                        <button type="button" id="btn-hapus-bg-img" onclick="hapusGambarBackground()" class="hidden text-[10px] text-rose-400 hover:underline">Hapus</button>
+                    </div>
+                    <label class="w-full bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/40 text-xs font-semibold py-1.5 rounded-lg cursor-pointer transition flex items-center justify-center gap-1.5">
+                        🖼️ Upload Gambar Latar
+                        <input type="file" id="input-bg-image" accept="image/*" class="hidden">
+                    </label>
+                    <div id="bg-image-controls" class="hidden space-y-1.5 pt-2 border-t border-slate-700 text-[10px]">
+                        <div>
+                            <div class="flex justify-between"><span>Zoom Background</span><span id="val-bg-scale">100%</span></div>
+                            <input type="range" id="bg-scale" min="50" max="250" value="100" oninput="updateTransformBg()" class="w-full accent-amber-500">
+                        </div>
+                        <div>
+                            <div class="flex justify-between"><span>Blur Latar</span><span id="val-bg-blur">0px</span></div>
+                            <input type="range" id="bg-blur" min="0" max="15" value="0" oninput="renderKanvasUtama()" class="w-full accent-amber-500">
+                        </div>
+                        <div>
+                            <div class="flex justify-between"><span>Kecerahan Latar</span><span id="val-bg-bright">100%</span></div>
+                            <input type="range" id="bg-bright" min="50" max="150" value="100" oninput="renderKanvasUtama()" class="w-full accent-amber-500">
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ================= PANEL UKURAN & MASUKKAN KE KERTAS ================= -->
+            <div class="bg-blue-950/30 p-3 rounded-xl border border-blue-800/50 space-y-2.5">
+                <div class="flex justify-between items-center">
+                    <span class="text-[11px] font-bold uppercase tracking-wider text-blue-300">Rasio & Susun Cetak</span>
+                    <select id="canvas-ratio" onchange="ubahRasioKanvas()" class="text-[11px] bg-slate-900 border border-slate-700 text-white rounded px-1.5 py-0.5 font-semibold">
+                        <option value="0.75">3:4 (Pas Foto)</option>
+                        <option value="0.666">2:3 / 4:6</option>
+                        <option value="0.70">3R / 4R</option>
+                        <option value="1">1:1 (Kotak)</option>
+                        <option value="original">Asli</option>
+                    </select>
+                </div>
+
+                <div id="edit-selected-panel" class="hidden bg-amber-950/70 p-2 rounded-lg border border-amber-500/60 space-y-1.5">
+                    <div class="flex justify-between items-center">
+                        <span class="text-[10px] font-bold text-amber-300">✏️ Mengedit Foto Kertas</span>
+                        <button type="button" onclick="batalPilihFoto()" class="text-[10px] text-slate-300 hover:underline">Batal</button>
+                    </div>
+                    <div class="grid grid-cols-2 gap-1">
+                        <button type="button" onclick="terapkanKeTerpilih(false)" class="bg-amber-600 hover:bg-amber-500 text-white font-semibold py-1 rounded text-[11px]">✔️ Update Ini</button>
+                        <button type="button" onclick="terapkanKeTerpilih(true)" class="bg-slate-700 hover:bg-slate-600 text-white font-semibold py-1 rounded text-[11px]">🔄 Semua</button>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-1.5">
+                    <div>
+                        <label class="text-[10px] text-slate-400 block mb-0.5">Ukuran Cetak</label>
+                        <select id="ukuran-foto" class="w-full bg-slate-900 border border-slate-700 text-white rounded p-1 text-[11px] font-semibold">
+                            <option value="20x30">2 x 3 cm</option>
+                            <option value="30x40" selected>3 x 4 cm</option>
+                            <option value="40x60">4 x 6 cm</option>
+                            <option value="89x127">3R (8.9 x 12.7)</option>
+                            <option value="102x152">4R (10.2 x 15.2)</option>
+                            <option value="127x178">5R (12.7 x 17.8)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="text-[10px] text-slate-400 block mb-0.5">Jumlah Copy</label>
+                        <input type="number" id="jumlah-copy" value="4" min="1" max="50" class="w-full bg-slate-900 border border-slate-700 text-white rounded p-1 text-[11px] font-semibold">
+                    </div>
+                </div>
+
+                <button type="button" onclick="tambahKeKertas()" class="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-2 rounded-lg text-xs shadow transition">
+                    ➕ Tambahkan ke Lembar Cetak
+                </button>
+            </div>
+
+        </aside>
+
+        <!-- AREA KANVAS UTAMA (KANAN) -->
+        <main class="flex-1 flex flex-col bg-slate-800 min-w-0">
+            
+            <div id="loading-status" class="hidden bg-violet-600 text-white text-xs font-semibold px-4 py-1.5 text-center animate-pulse">
+                ⏳ Sedang memproses...
+            </div>
+
+            <!-- VIEW 1: KANVAS INTERAKTIF DUAL-LAYER -->
+            <div id="workspace-edit-view" class="flex-1 flex flex-col items-center justify-center p-6 checkerboard-bg relative">
+                
+                <div id="empty-editor-prompt" class="text-center max-w-sm space-y-3 bg-slate-900/95 p-6 rounded-2xl border border-slate-800 shadow-2xl">
+                    <div class="text-3xl">✨</div>
+                    <h2 class="text-sm font-bold text-white">Studio Edit & Cetak Pas Foto</h2>
+                    <p class="text-xs text-slate-400 leading-relaxed">Dilengkapi AI Cutout presisi ala PhotoRoom untuk potongan rambut, peci, dan pakaian yang bersih tanpa garis sisa.</p>
+                    <label class="inline-block bg-violet-600 hover:bg-violet-500 text-white text-xs font-bold px-4 py-2 rounded-lg cursor-pointer shadow transition">
+                        📂 Pilih File Foto Sekarang
+                        <input type="file" onchange="handleFileSelect(this)" accept="image/*" class="hidden">
+                    </label>
+                </div>
+
+                <div id="editor-stage-container" class="hidden flex flex-col items-center gap-2">
+                    <div class="relative shadow-2xl rounded overflow-hidden ring-2 ring-slate-700" id="canvas-frame-wrapper">
+                        <canvas id="main-editor-canvas" class="block cursor-move"></canvas>
+                        <div id="canvas-active-indicator" class="absolute top-2 left-2 px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-600/90 text-white shadow pointer-events-none">
+                            👤 Mengedit: Subjek Foto
+                        </div>
+                    </div>
+                    <p class="text-[11px] text-slate-400">💡 Klik <b>Subjek Foto</b> untuk geser/edit foto • Klik <b>Background</b> untuk edit latar</p>
+                </div>
+
+            </div>
+
+            <!-- VIEW 2: LEMBAR KERTAS CETAK (KALIBRASI PRINTER EPSON) -->
+            <div id="workspace-print-view" class="hidden flex-1 flex flex-col bg-slate-800">
+                
+                <!-- TOOLBAR KALIBRASI EPSON & KERTAS -->
+                <div class="bg-slate-900 border-b border-slate-800 px-3 py-2 space-y-2 text-xs no-print">
+                    <div class="flex flex-wrap justify-between items-center gap-2">
+                        <div class="flex flex-wrap items-center gap-2 bg-emerald-950/50 border border-emerald-700/60 px-2.5 py-1 rounded-lg">
+                            <span class="font-bold text-emerald-400 text-[11px]">🖨️ Preset Epson:</span>
+                            <select id="epson-preset" onchange="terapkanPresetEpson()" class="bg-slate-900 border border-emerald-600/60 text-white rounded px-2 py-0.5 text-[11px] font-semibold">
+                                <option value="glossy" selected>✨ Epson Glossy Photo Paper (Cerah & Tajam)</option>
+                                <option value="matte">🎨 Epson Matte / Silky Paper</option>
+                                <option value="hvs">📄 Epson HVS / Inkjet Paper (+14% Cerah)</option>
+                                <option value="natural">Natural (Tanpa Boost)</option>
+                            </select>
+                        </div>
+
+                        <div class="flex items-center gap-2">
+                            <div class="flex items-center gap-1 bg-slate-800 px-2 py-0.5 rounded border border-slate-700">
+                                <button type="button" onclick="ubahZoomKertas(-0.1)" class="px-1 font-bold hover:text-blue-400">-</button>
+                                <span id="val-zoom-kertas" class="w-9 text-center text-[11px] font-semibold text-blue-400">80%</span>
+                                <button type="button" onclick="ubahZoomKertas(0.1)" class="px-1 font-bold hover:text-blue-400">+</button>
+                            </div>
+                            <span id="total-foto-badge" class="bg-blue-600 text-white text-[11px] font-bold px-2 py-0.5 rounded">0 Foto</span>
+                            <button type="button" onclick="resetKanvas()" class="bg-rose-600/20 hover:bg-rose-600 text-rose-400 hover:text-white border border-rose-600/40 px-2 py-0.5 rounded text-[11px] transition">
+                                Kosongkan
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="flex flex-wrap items-center gap-3 pt-1 border-t border-slate-800 text-[11px]">
+                        <div class="flex items-center gap-1">
+                            <span class="text-slate-400">Kertas:</span>
+                            <select id="ukuran-kertas" onchange="ubahKertas()" class="bg-slate-800 border border-slate-700 text-white rounded px-1.5 py-0.5 font-semibold">
+                                <option value="a4">A4 (210x297mm)</option>
+                                <option value="f4">F4 (215x330mm)</option>
+                            </select>
+                        </div>
+                        <div class="flex items-center gap-1">
+                            <span class="text-slate-400">Jarak:</span>
+                            <input type="number" id="jarak-foto" value="3" min="0" max="20" onchange="ubahJarak()" class="w-11 bg-slate-800 border border-slate-700 text-white rounded px-1 py-0.5">
+                            <span class="text-slate-400">mm</span>
+                        </div>
+                        <div class="flex items-center gap-1">
+                            <span class="text-slate-400">Cerah:</span>
+                            <input type="range" id="print-bright" min="90" max="135" value="108" oninput="updateFilterCetak()" class="w-16 accent-emerald-500">
+                            <span id="val-print-bright" class="font-bold text-emerald-400 w-8">108%</span>
+                        </div>
+                        <div class="flex items-center gap-1">
+                            <span class="text-slate-400">Kontras:</span>
+                            <input type="range" id="print-contrast" min="90" max="135" value="108" oninput="updateFilterCetak()" class="w-16 accent-emerald-500">
+                            <span id="val-print-contrast" class="font-bold text-emerald-400 w-8">108%</span>
+                        </div>
+                        <div class="flex items-center gap-1">
+                            <span class="text-slate-400">Ketajaman:</span>
+                            <select id="print-sharpen" onchange="updateFilterCetak()" class="bg-slate-800 border border-slate-700 text-white rounded px-1.5 py-0.5">
+                                <option value="high" selected>Tinggi (Glossy)</option>
+                                <option value="medium">Sedang</option>
+                                <option value="normal">Normal</option>
+                            </select>
+                        </div>
+                        <label class="flex items-center gap-1 cursor-pointer text-slate-300">
+                            <input type="checkbox" id="border-putih" onchange="updateStyleFoto()" class="rounded accent-blue-500">
+                            <span>Bingkai</span>
+                        </label>
+                        <label class="flex items-center gap-1 cursor-pointer text-slate-300">
+                            <input type="checkbox" id="garis-potong" checked onchange="updateStyleFoto()" class="rounded accent-blue-500">
+                            <span>Garis Potong</span>
+                        </label>
+                    </div>
+                </div>
+
+                <!-- Kanvas Kertas (Full Height & Clean Background) -->
+                <div class="flex-1 w-full bg-slate-800 overflow-x-auto p-6 flex justify-center items-start">
+                    <div id="print-area" style="transform-origin: top center; transform: scale(0.8);" class="bg-white text-slate-800 shadow-2xl paper-a4 p-[10mm] flex flex-wrap content-start gap-[3mm] transition-transform">
+                        <div id="empty-state" class="w-full text-center text-slate-400 py-32 no-print">
+                            <p class="text-base font-semibold">Lembar Kertas Masih Kosong</p>
+                            <p class="text-xs mt-1">Klik tombol "➕ Tambahkan ke Lembar Cetak" di panel kiri untuk menyusun foto di sini.</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+        </main>
+    </div>
+
+    <!-- Load PhotoRoom-Grade Neural Matting Engine (@imgly/background-removal) -->
+    <script type="module">
+        import { removeBackground } from 'https://cdn.jsdelivr.net/npm/@imgly/background-removal@1.5.5/+esm';
+        window.imglyRemoveBackground = removeBackground;
+    </script>
+
+    <script>
+        // ================= STATE DUAL-LAYER =================
+        let activeLayer = 'subject';
+        let brushMode = null;
+        let isDragging = false;
+        let dragStartX = 0, dragStartY = 0;
+
+        let originalSubjectImg = null;
+        let aiCutoutImg = null;
+        let subjectCanvas = document.createElement('canvas');
+        let subjectCtx = subjectCanvas.getContext('2d');
+        let hasTransparentCutout = false;
+        let subjState = { x: 0, y: 0, scale: 1, rotation: 0, flipX: 1 };
+
+        let bgColor = 'transparent';
+        let bgImageObj = null;
+        let bgState = { x: 0, y: 0, scale: 1 };
+
+        let historyStack = [];
+        let historyIndex = -1;
+
+        let currentSourceId = '';
+        let selectedBox = null;
+        let paperZoom = 0.8;
+
+        const mainCanvas = document.getElementById('main-editor-canvas');
+        const mainCtx = mainCanvas.getContext('2d');
+        const loadingStatus = document.getElementById('loading-status');
+
+        // ================= SWITCH LAYER =================
+        function pilihLayerAktif(layerName) {
+            activeLayer = layerName;
+            const isSubj = (layerName === 'subject');
+
+            document.getElementById('panel-edit-subject').classList.toggle('hidden', !isSubj);
+            document.getElementById('panel-edit-background').classList.toggle('hidden', isSubj);
+
+            document.getElementById('btn-layer-subject').className = isSubj
+                ? 'py-1 px-2 rounded text-[11px] font-bold transition bg-blue-600 text-white shadow'
+                : 'py-1 px-2 rounded text-[11px] font-bold transition text-slate-400 hover:text-white';
+
+            document.getElementById('btn-layer-bg').className = !isSubj
+                ? 'py-1 px-2 rounded text-[11px] font-bold transition bg-amber-600 text-white shadow'
+                : 'py-1 px-2 rounded text-[11px] font-bold transition text-slate-400 hover:text-white';
+
+            const indicator = document.getElementById('canvas-active-indicator');
+            const frameWrapper = document.getElementById('canvas-frame-wrapper');
+            if (isSubj) {
+                indicator.innerText = '👤 Mengedit: Subjek Foto';
+                indicator.className = 'absolute top-2 left-2 px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-600/90 text-white shadow pointer-events-none';
+                frameWrapper.className = 'relative shadow-2xl rounded overflow-hidden ring-2 ring-blue-500';
+            } else {
+                indicator.innerText = '🖼️ Mengedit: Background';
+                indicator.className = 'absolute top-2 left-2 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-600/90 text-white shadow pointer-events-none';
+                frameWrapper.className = 'relative shadow-2xl rounded overflow-hidden ring-2 ring-amber-500';
+            }
+            renderKanvasUtama();
+        }
+
+        function deteksiLayerDiTitik(canvasX, canvasY) {
+            if (!originalSubjectImg || !hasTransparentCutout) return 'subject';
+
+            const cx = mainCanvas.width / 2 + subjState.x;
+            const cy = mainCanvas.height / 2 + subjState.y;
+            let dx = (canvasX - cx) / subjState.scale;
+            let dy = (canvasY - cy) / subjState.scale;
+
+            const rad = (-subjState.rotation * Math.PI) / 180;
+            const rx = dx * Math.cos(rad) - dy * Math.sin(rad);
+            const ry = dx * Math.sin(rad) + dy * Math.cos(rad);
+
+            const imgX = Math.round((rx * subjState.flipX) + subjectCanvas.width / 2);
+            const imgY = Math.round(ry + subjectCanvas.height / 2);
+
+            if (imgX >= 0 && imgX < subjectCanvas.width && imgY >= 0 && imgY < subjectCanvas.height) {
+                const alpha = subjectCtx.getImageData(imgX, imgY, 1, 1).data[3];
+                return alpha > 40 ? 'subject' : 'background';
+            }
+            return 'background';
+        }
+
+        // ================= MOUSE & TOUCH =================
+        function getCanvasCoords(e) {
+            const rect = mainCanvas.getBoundingClientRect();
+            const scaleX = mainCanvas.width / rect.width;
+            const scaleY = mainCanvas.height / rect.height;
+            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+            const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+            return {
+                x: (clientX - rect.left) * scaleX,
+                y: (clientY - rect.top) * scaleY
+            };
+        }
+
+        mainCanvas.addEventListener('mousedown', (e) => {
+            if (!originalSubjectImg) return;
+            const pos = getCanvasCoords(e);
+
+            if (brushMode) {
+                isDragging = true;
+                usapKuasDiKoordinat(pos.x, pos.y);
+                return;
+            }
+
+            const clickedLayer = deteksiLayerDiTitik(pos.x, pos.y);
+            if (clickedLayer !== activeLayer) pilihLayerAktif(clickedLayer);
+
+            isDragging = true;
+            dragStartX = pos.x;
+            dragStartY = pos.y;
+        });
+
+        mainCanvas.addEventListener('mousemove', (e) => {
+            if (!isDragging || !originalSubjectImg) return;
+            const pos = getCanvasCoords(e);
+
+            if (brushMode) {
+                usapKuasDiKoordinat(pos.x, pos.y);
+                return;
+            }
+
+            const dx = pos.x - dragStartX;
+            const dy = pos.y - dragStartY;
+            dragStartX = pos.x;
+            dragStartY = pos.y;
+
+            if (activeLayer === 'subject') {
+                subjState.x += dx;
+                subjState.y += dy;
+            } else if (activeLayer === 'background' && bgImageObj) {
+                bgState.x += dx;
+                bgState.y += dy;
+            }
+            renderKanvasUtama();
+        });
+
+        window.addEventListener('mouseup', () => {
+            if (isDragging) {
+                isDragging = false;
+                simpanHistory();
+            }
+        });
+
+        // ================= UPLOAD FOTO =================
+        document.getElementById('input-foto').addEventListener('change', (e) => handleFileSelect(e.target));
+
+        function handleFileSelect(inputEl) {
+            const file = inputEl.files[0];
+            if (!file) return;
+
+            switchWorkspaceMode('edit');
+            loadingStatus.innerText = '⏳ Memuat foto resolusi tinggi...';
+            loadingStatus.classList.remove('hidden');
+
+            const reader = new FileReader();
+            reader.onload = function(event) {
+                const img = new Image();
+                img.onload = function() {
+                    const maxDim = 1400;
+                    let w = img.width, h = img.height;
+                    if (w > maxDim || h > maxDim) {
+                        if (w > h) { h = Math.round((h * maxDim) / w); w = maxDim; }
+                        else { w = Math.round((w * maxDim) / h); h = maxDim; }
+                    }
+
+                    subjectCanvas.width = w;
+                    subjectCanvas.height = h;
+                    subjectCtx.clearRect(0, 0, w, h);
+                    subjectCtx.drawImage(img, 0, 0, w, h);
+
+                    const cleanOrig = new Image();
+                    cleanOrig.onload = function() {
+                        originalSubjectImg = cleanOrig;
+                        aiCutoutImg = null;
+                        hasTransparentCutout = false;
+                        bgColor = 'transparent';
+                        bgImageObj = null;
+                        subjState = { x: 0, y: 0, scale: 1, rotation: 0, flipX: 1 };
+                        bgState = { x: 0, y: 0, scale: 1 };
+                        currentSourceId = 'src_' + Date.now();
+
+                        document.getElementById('ai-refine-panel').classList.add('hidden');
+                        document.getElementById('bg-image-controls').classList.add('hidden');
+                        document.getElementById('btn-hapus-bg-img').classList.add('hidden');
+                        document.getElementById('empty-editor-prompt').classList.add('hidden');
+                        document.getElementById('editor-stage-container').classList.remove('hidden');
+
+                        batalPilihFoto();
+                        pilihLayerAktif('subject');
+                        aturUkuranKanvasUtama();
+                        fitSubjekKeKanvas();
+                        resetHistory();
+                        loadingStatus.classList.add('hidden');
+                    };
+                    cleanOrig.src = subjectCanvas.toDataURL('image/png');
+                };
+                img.src = event.target.result;
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function aturUkuranKanvasUtama() {
+            const ratioVal = document.getElementById('canvas-ratio').value;
+            const baseHeight = 460;
+            if (ratioVal === 'original' && originalSubjectImg) {
+                const r = originalSubjectImg.width / originalSubjectImg.height;
+                mainCanvas.height = baseHeight;
+                mainCanvas.width = Math.round(baseHeight * r);
+            } else {
+                const r = parseFloat(ratioVal) || 0.75;
+                mainCanvas.height = baseHeight;
+                mainCanvas.width = Math.round(baseHeight * r);
+            }
+            renderKanvasUtama();
+        }
+
+        function ubahRasioKanvas() {
+            aturUkuranKanvasUtama();
+            fitSubjekKeKanvas();
+            simpanHistory();
+        }
+
+        function fitSubjekKeKanvas() {
+            if (!originalSubjectImg) return;
+            const scaleW = mainCanvas.width / subjectCanvas.width;
+            const scaleH = mainCanvas.height / subjectCanvas.height;
+            const fitScale = Math.max(scaleW, scaleH);
+            subjState.scale = fitScale;
+            subjState.x = 0;
+            subjState.y = 0;
+            document.getElementById('subj-scale').value = Math.round(fitScale * 100);
+            document.getElementById('val-subj-scale').innerText = Math.round(fitScale * 100) + '%';
+            renderKanvasUtama();
+        }
+
+        // ================= RENDER UTAMA =================
+        function renderKanvasUtama(targetCtx = mainCtx, targetW = mainCanvas.width, targetH = mainCanvas.height) {
+            if (!originalSubjectImg) return;
+            const scaleFactor = targetW / mainCanvas.width;
+
+            targetCtx.clearRect(0, 0, targetW, targetH);
+
+            if (bgColor && bgColor !== 'transparent') {
+                targetCtx.fillStyle = bgColor;
+                targetCtx.fillRect(0, 0, targetW, targetH);
+            }
+
+            if (bgImageObj) {
+                targetCtx.save();
+                const bgBlur = document.getElementById('bg-blur').value;
+                const bgBright = document.getElementById('bg-bright').value;
+                targetCtx.filter = `blur(${bgBlur}px) brightness(${bgBright}%)`;
+
+                const bgCx = (targetW / 2) + (bgState.x * scaleFactor);
+                const bgCy = (targetH / 2) + (bgState.y * scaleFactor);
+                targetCtx.translate(bgCx, bgCy);
+                targetCtx.scale(bgState.scale * scaleFactor, bgState.scale * scaleFactor);
+                targetCtx.drawImage(bgImageObj, -bgImageObj.width / 2, -bgImageObj.height / 2);
+                targetCtx.restore();
+            }
+
+            targetCtx.save();
+            const bright = document.getElementById('filter-bright').value;
+            const contrast = document.getElementById('filter-contrast').value;
+            const saturate = document.getElementById('filter-saturate').value;
+            const warmth = document.getElementById('filter-warmth').value;
+
+            document.getElementById('val-bright').innerText = bright + '%';
+            document.getElementById('val-contrast').innerText = contrast + '%';
+            document.getElementById('val-saturate').innerText = saturate + '%';
+            document.getElementById('val-warmth').innerText = warmth + '%';
+
+            targetCtx.filter = `brightness(${bright}%) contrast(${contrast}%) saturate(${saturate}%) sepia(${warmth}%)`;
+
+            const subjCx = (targetW / 2) + (subjState.x * scaleFactor);
+            const subjCy = (targetH / 2) + (subjState.y * scaleFactor);
+            targetCtx.translate(subjCx, subjCy);
+            targetCtx.rotate((subjState.rotation * Math.PI) / 180);
+            targetCtx.scale(subjState.scale * subjState.flipX * scaleFactor, subjState.scale * scaleFactor);
+            targetCtx.drawImage(subjectCanvas, -subjectCanvas.width / 2, -subjectCanvas.height / 2);
+            targetCtx.restore();
+        }
+
+        // ================= TRANSFORM SUBJEK & BG =================
+        function updateTransformSubjek() {
+            const val = parseInt(document.getElementById('subj-scale').value);
+            document.getElementById('val-subj-scale').innerText = val + '%';
+            subjState.scale = val / 100;
+            renderKanvasUtama();
+        }
+
+        function putarSubjek(deg) {
+            subjState.rotation = (subjState.rotation + deg) % 360;
+            renderKanvasUtama();
+            simpanHistory();
+        }
+
+        function flipSubjek() {
+            subjState.flipX *= -1;
+            renderKanvasUtama();
+            simpanHistory();
+        }
+
+        function resetTransformSubjek() {
+            subjState.rotation = 0;
+            subjState.flipX = 1;
+            fitSubjekKeKanvas();
+            simpanHistory();
+        }
+
+        function resetRetouchSubjek() {
+            document.getElementById('filter-bright').value = 106;
+            document.getElementById('filter-contrast').value = 105;
+            document.getElementById('filter-saturate').value = 104;
+            document.getElementById('filter-warmth').value = 2;
+            renderKanvasUtama();
+        }
+
+        function setBgSolid(color) {
+            if (!hasTransparentCutout) {
+                alert('Klik tombol "✨ Hapus Background (Kualitas Studio)" terlebih dahulu agar latar belakang terpisah!');
+                pilihLayerAktif('subject');
+                return;
+            }
+            bgColor = color;
+            renderKanvasUtama();
+            simpanHistory();
+        }
+
+        document.getElementById('input-bg-image').addEventListener('change', function(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            if (!hasTransparentCutout) {
+                alert('Hapus background subjek foto terlebih dahulu agar background baru terlihat.');
+                pilihLayerAktif('subject');
+                return;
+            }
+
+            const reader = new FileReader();
+            reader.onload = function(ev) {
+                const img = new Image();
+                img.onload = function() {
+                    bgImageObj = img;
+                    const fitBg = Math.max(mainCanvas.width / img.width, mainCanvas.height / img.height);
+                    bgState = { x: 0, y: 0, scale: fitBg };
+                    document.getElementById('bg-scale').value = Math.round(fitBg * 100);
+                    document.getElementById('val-bg-scale').innerText = Math.round(fitBg * 100) + '%';
+                    document.getElementById('bg-image-controls').classList.remove('hidden');
+                    document.getElementById('btn-hapus-bg-img').classList.remove('hidden');
+                    renderKanvasUtama();
+                    simpanHistory();
+                };
+                img.src = ev.target.result;
+            };
+            reader.readAsDataURL(file);
+        });
+
+        function hapusGambarBackground() {
+            bgImageObj = null;
+            document.getElementById('bg-image-controls').classList.add('hidden');
+            document.getElementById('btn-hapus-bg-img').classList.add('hidden');
+            renderKanvasUtama();
+            simpanHistory();
+        }
+
+        function updateTransformBg() {
+            const val = parseInt(document.getElementById('bg-scale').value);
+            document.getElementById('val-bg-scale').innerText = val + '%';
+            bgState.scale = val / 100;
+            document.getElementById('val-bg-blur').innerText = document.getElementById('bg-blur').value + 'px';
+            document.getElementById('val-bg-bright').innerText = document.getElementById('bg-bright').value + '%';
+            renderKanvasUtama();
+        }
+
+        // ================= PHOTOROOM-GRADE AI (VERSI CEPAT 20MB) =================
+        async function hapusBackgroundPhotoRoomAI() {
+            if (!originalSubjectImg) {
+                alert('Silakan buka foto terlebih dahulu!');
+                return;
+            }
+
+            if (typeof window.imglyRemoveBackground !== 'function') {
+                alert('Engine AI Studio sedang dimuat. Tunggu 2 detik lalu klik kembali.');
+                return;
+            }
+
+            const btn = document.getElementById('btn-ai-bg');
+            const progBox = document.getElementById('ai-progress-box');
+            const progLabel = document.getElementById('ai-progress-label');
+            const progPct = document.getElementById('ai-progress-pct');
+            const progBar = document.getElementById('ai-progress-bar');
+
+            btn.disabled = true;
+            btn.innerText = '⏳ Memproses AI Cepat...';
+            progBox.classList.remove('hidden');
+            loadingStatus.innerText = '⚡ Memproses potongan presisi (Mode Cepat)...';
+            loadingStatus.classList.remove('hidden');
+
+            try {
+                const maxAiDim = 900;
+                let aiW = originalSubjectImg.width;
+                let aiH = originalSubjectImg.height;
+                if (aiW > maxAiDim || aiH > maxAiDim) {
+                    if (aiW > aiH) { aiH = Math.round((aiH * maxAiDim) / aiW); aiW = maxAiDim; }
+                    else { aiW = Math.round((aiW * maxAiDim) / aiH); aiH = maxAiDim; }
+                }
+
+                const tempCanvas = document.createElement('canvas');
+                tempCanvas.width = aiW;
+                tempCanvas.height = aiH;
+                tempCanvas.getContext('2d').drawImage(originalSubjectImg, 0, 0, aiW, aiH);
+                
+                const blob = await new Promise(resolve => tempCanvas.toBlob(resolve, 'image/jpeg', 0.92));
+
+                const resultBlob = await window.imglyRemoveBackground(blob, {
+                    model: 'isnet_quint8',
+                    output: {
+                        format: 'image/png',
+                        quality: 0.95
+                    },
+                    progress: (key, current, total) => {
+                        const pct = total > 0 ? Math.min(99, Math.round((current / total) * 100)) : 50;
+                        progPct.innerText = pct + '%';
+                        progBar.style.width = pct + '%';
+                        if (key.includes('fetch')) {
+                            progLabel.innerText = 'Mengunduh AI ringan (20MB)...';
+                        } else {
+                            progLabel.innerText = 'Memotong background...';
+                        }
+                    }
+                });
+
+                const resultUrl = URL.createObjectURL(resultBlob);
+                const maskImg = new Image();
+                maskImg.onload = function() {
+                    const highResCutout = document.createElement('canvas');
+                    highResCutout.width = originalSubjectImg.width;
+                    highResCutout.height = originalSubjectImg.height;
+                    const hrCtx = highResCutout.getContext('2d');
+                    
+                    hrCtx.drawImage(maskImg, 0, 0, highResCutout.width, highResCutout.height);
+                    hrCtx.globalCompositeOperation = 'source-in';
+                    hrCtx.drawImage(originalSubjectImg, 0, 0, highResCutout.width, highResCutout.height);
+
+                    const finalImg = new Image();
+                    finalImg.onload = function() {
+                        aiCutoutImg = finalImg;
+                        document.getElementById('ai-refine-panel').classList.remove('hidden');
+                        terapkanRefinementMask(true);
+
+                        progBox.classList.add('hidden');
+                        loadingStatus.classList.add('hidden');
+                        btn.disabled = false;
+                        btn.innerText = '✨ Hapus Background (Kualitas Studio)';
+                    };
+                    finalImg.src = highResCutout.toDataURL('image/png');
+                };
+                maskImg.src = resultUrl;
+
+            } catch (err) {
+                console.error('AI Cutout Error:', err);
+                alert('Koneksi terputus saat mengunduh model AI. Silakan refresh dan coba lagi.');
+                progBox.classList.add('hidden');
+                loadingStatus.classList.add('hidden');
+                btn.disabled = false;
+                btn.innerText = '✨ Hapus Background (Kualitas Studio)';
+            }
+        }
+
+        function terapkanRefinementMask(saveToHistory = true) {
+            if (!aiCutoutImg) return;
+
+            const w = aiCutoutImg.width;
+            const h = aiCutoutImg.height;
+            const erodePx = parseFloat(document.getElementById('ai-edge-erode').value);
+            const featherPx = parseFloat(document.getElementById('ai-edge-feather').value);
+
+            document.getElementById('val-ai-erode').innerText = erodePx + ' px';
+            document.getElementById('val-ai-feather').innerText = featherPx + ' px';
+
+            subjectCanvas.width = w;
+            subjectCanvas.height = h;
+            subjectCtx.clearRect(0, 0, w, h);
+
+            if (erodePx === 0 && featherPx === 0) {
+                subjectCtx.drawImage(aiCutoutImg, 0, 0, w, h);
+            } else {
+                const tempC = document.createElement('canvas');
+                tempC.width = w;
+                tempC.height = h;
+                const tCtx = tempC.getContext('2d');
+                if (featherPx > 0) tCtx.filter = `blur(${featherPx}px)`;
+                tCtx.drawImage(aiCutoutImg, 0, 0, w, h);
+                const blurredData = tCtx.getImageData(0, 0, w, h).data;
+
+                const origC = document.createElement('canvas');
+                origC.width = w;
+                origC.height = h;
+                const oCtx = origC.getContext('2d');
+                oCtx.drawImage(aiCutoutImg, 0, 0, w, h);
+                const origData = oCtx.getImageData(0, 0, w, h);
+                const d = origData.data;
+
+                const alphaShift = erodePx * 35;
+                for (let i = 0; i < d.length; i += 4) {
+                    const a = blurredData[i + 3];
+                    if (a === 0) {
+                        d[i + 3] = 0;
+                    } else {
+                        d[i + 3] = Math.min(255, Math.max(0, Math.round((a - alphaShift) * (255 / Math.max(1, 255 - alphaShift)))));
+                    }
+                }
+                subjectCtx.putImageData(origData, 0, 0);
+            }
+
+            hasTransparentCutout = true;
+            renderKanvasUtama();
+            if (saveToHistory) simpanHistory();
+        }
+
+        // ================= KUAS MANUAL =================
+        function toggleModeKuas(mode) {
+            if (brushMode === mode) {
+                matikanModeKuas();
+                return;
+            }
+            brushMode = mode;
+            mainCanvas.style.cursor = 'crosshair';
+            document.getElementById('manual-eraser-panel').classList.remove('hidden');
+            document.getElementById('btn-manual-eraser').classList.toggle('bg-indigo-600', mode === 'erase');
+            document.getElementById('btn-manual-restore').classList.toggle('bg-emerald-600', mode === 'restore');
+            document.getElementById('brush-mode-label').innerText = mode === 'erase' ? '🖌️ Usap Hapus' : '🩹 Usap Pulihkan';
+        }
+
+        function matikanModeKuas() {
+            brushMode = null;
+            mainCanvas.style.cursor = 'move';
+            document.getElementById('manual-eraser-panel').classList.add('hidden');
+            document.getElementById('btn-manual-eraser').classList.remove('bg-indigo-600');
+            document.getElementById('btn-manual-restore').classList.remove('bg-emerald-600');
+        }
+
+        function usapKuasDiKoordinat(canvasX, canvasY) {
+            if (!originalSubjectImg) return;
+            const cx = mainCanvas.width / 2 + subjState.x;
+            const cy = mainCanvas.height / 2 + subjState.y;
+            let dx = (canvasX - cx) / subjState.scale;
+            let dy = (canvasY - cy) / subjState.scale;
+
+            const rad = (-subjState.rotation * Math.PI) / 180;
+            const rx = dx * Math.cos(rad) - dy * Math.sin(rad);
+            const ry = dx * Math.sin(rad) + dy * Math.cos(rad);
+
+            const imgX = (rx * subjState.flipX) + subjectCanvas.width / 2;
+            const imgY = ry + subjectCanvas.height / 2;
+            const radius = (parseInt(document.getElementById('brush-size').value) / subjState.scale);
+
+            subjectCtx.save();
+            if (brushMode === 'erase') {
+                const grad = subjectCtx.createRadialGradient(imgX, imgY, radius * 0.4, imgX, imgY, radius);
+                grad.addColorStop(0, 'rgba(0,0,0,1)');
+                grad.addColorStop(1, 'rgba(0,0,0,0)');
+                subjectCtx.globalCompositeOperation = 'destination-out';
+                subjectCtx.fillStyle = grad;
+                subjectCtx.beginPath();
+                subjectCtx.arc(imgX, imgY, radius, 0, Math.PI * 2);
+                subjectCtx.fill();
+                hasTransparentCutout = true;
+            } else if (brushMode === 'restore') {
+                subjectCtx.beginPath();
+                subjectCtx.arc(imgX, imgY, radius, 0, Math.PI * 2);
+                subjectCtx.clip();
+                subjectCtx.drawImage(originalSubjectImg, 0, 0);
+            }
+            subjectCtx.restore();
+            renderKanvasUtama();
+        }
+
+        // ================= UNDO / REDO =================
+        function resetHistory() {
+            historyStack = [];
+            historyIndex = -1;
+            simpanHistory();
+        }
+
+        function simpanHistory() {
+            if (!originalSubjectImg) return;
+            historyStack = historyStack.slice(0, historyIndex + 1);
+            historyStack.push({
+                subjDataUrl: subjectCanvas.toDataURL('image/png'),
+                subjState: { ...subjState },
+                bgColor: bgColor,
+                bgState: { ...bgState },
+                hasCutout: hasTransparentCutout
+            });
+            if (historyStack.length > 15) historyStack.shift();
+            else historyIndex++;
+            updateUndoRedoButtons();
+        }
+
+        function undoEdit() {
+            if (historyIndex <= 0) return;
+            historyIndex--;
+            pulihkanStateHistory(historyStack[historyIndex]);
+        }
+
+        function redoEdit() {
+            if (historyIndex >= historyStack.length - 1) return;
+            historyIndex++;
+            pulihkanStateHistory(historyStack[historyIndex]);
+        }
+
+        function pulihkanStateHistory(state) {
+            const img = new Image();
+            img.onload = function() {
+                subjectCtx.clearRect(0, 0, subjectCanvas.width, subjectCanvas.height);
+                subjectCtx.drawImage(img, 0, 0);
+                subjState = { ...state.subjState };
+                bgColor = state.bgColor;
+                bgState = { ...state.bgState };
+                hasTransparentCutout = state.hasCutout;
+                renderKanvasUtama();
+                updateUndoRedoButtons();
+            };
+            img.src = state.subjDataUrl;
+        }
+
+        function updateUndoRedoButtons() {
+            document.getElementById('btn-undo').disabled = (historyIndex <= 0);
+            document.getElementById('btn-redo').disabled = (historyIndex >= historyStack.length - 1);
+        }
+
+        // ================= EXPORT HD & KALIBRASI EPSON (BEBAS ARTEFAK HITAM) =================
+        function generateHighResResult(format = 'jpg') {
+            const exportCanvas = document.createElement('canvas');
+            const scaleExport = 2.4;
+            exportCanvas.width = Math.round(mainCanvas.width * scaleExport);
+            exportCanvas.height = Math.round(mainCanvas.height * scaleExport);
+            const exCtx = exportCanvas.getContext('2d');
+
+            if (format === 'jpg' && (bgColor === 'transparent' && !bgImageObj)) {
+                exCtx.fillStyle = '#ffffff';
+                exCtx.fillRect(0, 0, exportCanvas.width, exportCanvas.height);
+            }
+
+            renderKanvasUtama(exCtx, exportCanvas.width, exportCanvas.height);
+            return format === 'png' ? exportCanvas.toDataURL('image/png') : exportCanvas.toDataURL('image/jpeg', 0.98);
+        }
+
+        function downloadHasilEdit(format) {
+            if (!originalSubjectImg) {
+                alert('Silakan buka foto terlebih dahulu!');
+                return;
+            }
+            matikanModeKuas();
+            const dataUrl = generateHighResResult(format);
+            const link = document.createElement('a');
+            link.download = `pas_foto_studio_${Date.now()}.${format}`;
+            link.href = dataUrl;
+            link.click();
+        }
+
+        function terapkanPresetEpson() {
+            const preset = document.getElementById('epson-preset').value;
+            const pBright = document.getElementById('print-bright');
+            const pContrast = document.getElementById('print-contrast');
+            const pSharpen = document.getElementById('print-sharpen');
+
+            if (preset === 'glossy') {
+                pBright.value = 108;
+                pContrast.value = 108;
+                pSharpen.value = 'high';
+            } else if (preset === 'matte') {
+                pBright.value = 110;
+                pContrast.value = 104;
+                pSharpen.value = 'medium';
+            } else if (preset === 'hvs') {
+                pBright.value = 114;
+                pContrast.value = 106;
+                pSharpen.value = 'high';
+            } else {
+                pBright.value = 100;
+                pContrast.value = 100;
+                pSharpen.value = 'normal';
+            }
+            updateFilterCetak();
+        }
+
+        function updateFilterCetak() {
+            const pBright = parseInt(document.getElementById('print-bright').value);
+            const pContrast = parseInt(document.getElementById('print-contrast').value);
+            const pSharpen = document.getElementById('print-sharpen').value;
+
+            document.getElementById('val-print-bright').innerText = pBright + '%';
+            document.getElementById('val-print-contrast').innerText = pContrast + '%';
+
+            // Boost kontras mikro untuk ketajaman glossy tanpa SVG filter yang memicu kotak hitam
+            let extraContrast = 0;
+            if (pSharpen === 'high') extraContrast = 6;
+            else if (pSharpen === 'medium') extraContrast = 3;
+
+            document.querySelectorAll('#print-area img').forEach(img => {
+                img.style.filter = `brightness(${pBright}%) contrast(${pContrast + extraContrast}%) saturate(105%)`;
+            });
+        }
+
+        function switchWorkspaceMode(mode) {
+            const isEdit = (mode === 'edit');
+            document.getElementById('workspace-edit-view').classList.toggle('hidden', !isEdit);
+            document.getElementById('workspace-print-view').classList.toggle('hidden', isEdit);
+            document.getElementById('btn-top-print').classList.toggle('hidden', isEdit);
+
+            document.getElementById('tab-mode-edit').className = isEdit 
+                ? 'px-3 py-1 rounded-md text-xs font-semibold transition bg-violet-600 text-white shadow'
+                : 'px-3 py-1 rounded-md text-xs font-semibold transition text-slate-300 hover:text-white';
+            document.getElementById('tab-mode-print').className = !isEdit 
+                ? 'px-3 py-1 rounded-md text-xs font-semibold transition bg-emerald-600 text-white shadow'
+                : 'px-3 py-1 rounded-md text-xs font-semibold transition text-slate-300 hover:text-white';
+        }
+
+        function tambahKeKertas() {
+            if (!originalSubjectImg) {
+                alert('Silakan buka foto terlebih dahulu!');
+                return;
+            }
+            matikanModeKuas();
+            const hasilUrl = generateHighResResult('jpg');
+            switchWorkspaceMode('print');
+
+            const emptyState = document.getElementById('empty-state');
+            if (emptyState) emptyState.remove();
+
+            const ukuranVal = document.getElementById('ukuran-foto').value;
+            const ukuran = ukuranVal.split('x');
+            const copy = parseInt(document.getElementById('jumlah-copy').value) || 1;
+            const kanvas = document.getElementById('print-area');
+
+            for (let i = 0; i < copy; i++) {
+                const box = document.createElement('div');
+                box.className = 'foto-item group';
+                box.style.width = `${ukuran[0]}mm`;
+                box.style.height = `${ukuran[1]}mm`;
+                box.dataset.sourceId = currentSourceId;
+                box.dataset.ukuran = ukuranVal;
+
+                box.onclick = function(e) {
+                    if (e.target.tagName === 'BUTTON') return;
+                    pilihFotoUntukEdit(box);
+                };
+
+                const img = document.createElement('img');
+                img.src = hasilUrl;
+
+                const delBtn = document.createElement('button');
+                delBtn.type = 'button';
+                delBtn.innerHTML = '×';
+                delBtn.className = 'no-print hidden group-hover:flex absolute top-0.5 right-0.5 bg-red-600 text-white w-4 h-4 rounded-full items-center justify-center text-xs font-bold shadow z-30';
+                delBtn.onclick = function(e) {
+                    e.stopPropagation();
+                    if (selectedBox === box) batalPilihFoto();
+                    box.remove();
+                    updateCounter();
+                };
+
+                box.appendChild(img);
+                box.appendChild(delBtn);
+                kanvas.appendChild(box);
+            }
+
+            updateStyleFoto();
+            updateFilterCetak();
+            updateCounter();
+        }
+
+        function pilihFotoUntukEdit(box) {
+            document.querySelectorAll('.foto-item').forEach(el => el.classList.remove('foto-selected'));
+            selectedBox = box;
+            box.classList.add('foto-selected');
+            document.getElementById('edit-selected-panel').classList.remove('hidden');
+            if (box.dataset.ukuran) document.getElementById('ukuran-foto').value = box.dataset.ukuran;
+            switchWorkspaceMode('edit');
+        }
+
+        function terapkanKeTerpilih(semuaSejenis) {
+            if (!selectedBox || !originalSubjectImg) return;
+            matikanModeKuas();
+            const hasilBaruUrl = generateHighResResult('jpg');
+            const ukuranBaruVal = document.getElementById('ukuran-foto').value;
+            const ukuranBaru = ukuranBaruVal.split('x');
+
+            const targetBoxes = semuaSejenis 
+                ? Array.from(document.querySelectorAll(`.foto-item[data-source-id="${selectedBox.dataset.sourceId}"]`))
+                : [selectedBox];
+
+            targetBoxes.forEach(box => {
+                const img = box.querySelector('img');
+                if (img) img.src = hasilBaruUrl;
+                box.dataset.ukuran = ukuranBaruVal;
+                box.style.width = `${ukuranBaru[0]}mm`;
+                box.style.height = `${ukuranBaru[1]}mm`;
+            });
+
+            updateFilterCetak();
+            switchWorkspaceMode('print');
+        }
+
+        function batalPilihFoto() {
+            selectedBox = null;
+            document.querySelectorAll('.foto-item').forEach(el => el.classList.remove('foto-selected'));
+            document.getElementById('edit-selected-panel').classList.add('hidden');
+        }
+
+        function updateStyleFoto() {
+            const pakaiBorder = document.getElementById('border-putih').checked;
+            const garisPotong = document.getElementById('garis-potong').checked;
+            document.querySelectorAll('.foto-item').forEach(box => {
+                box.style.padding = pakaiBorder ? '2mm' : '0';
+                box.style.border = garisPotong ? '0.2mm dashed #94a3b8' : 'none';
+            });
+        }
+
+        function ubahKertas() {
+            const kertas = document.getElementById('ukuran-kertas').value;
+            const kanvas = document.getElementById('print-area');
+            kanvas.classList.remove('paper-a4', 'paper-f4');
+            kanvas.classList.add(`paper-${kertas}`);
+        }
+
+        function ubahJarak() {
+            document.getElementById('print-area').style.gap = `${document.getElementById('jarak-foto').value || 0}mm`;
+        }
+
+        function ubahZoomKertas(delta) {
+            paperZoom = Math.min(1.5, Math.max(0.4, +(paperZoom + delta).toFixed(1)));
+            document.getElementById('val-zoom-kertas').innerText = Math.round(paperZoom * 100) + '%';
+            document.getElementById('print-area').style.transform = `scale(${paperZoom})`;
+        }
+
+        function resetKanvas() {
+            batalPilihFoto();
+            document.getElementById('print-area').innerHTML = `
+                <div id="empty-state" class="w-full text-center text-slate-400 py-32 no-print">
+                    <p class="text-base font-semibold">Lembar Kertas Masih Kosong</p>
+                    <p class="text-xs mt-1">Klik tombol "➕ Tambahkan ke Lembar Cetak" di panel kiri untuk menyusun foto di sini.</p>
+                </div>`;
+            updateCounter();
+        }
+
+        function updateCounter() {
+            document.getElementById('total-foto-badge').innerText = `${document.querySelectorAll('.foto-item').length} Foto`;
+        }
+
+        function cetakSekarang() {
+            switchWorkspaceMode('print');
+            if (document.querySelectorAll('.foto-item').length === 0) {
+                alert('Kertas masih kosong!');
+                return;
+            }
+            setTimeout(() => window.print(), 100);
+        }
+    </script>
+</body>
+</html>
